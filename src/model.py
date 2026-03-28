@@ -3,6 +3,15 @@ from torch import nn
 
 import config
 
+class Attention(nn.Module):
+    def forward(self, decoder_hidden, encoder_outputs):
+        # decoder_hidden.shape [batch_size, 1, hidden_size]
+        # encoder_outputs.shape [batch_size, seq_len, hidden_size]
+
+        attention_scores = torch.bmm(decoder_hidden, encoder_outputs.transpose(1, 2))
+        attention_weights = torch.softmax(attention_scores, dim=-1)
+        context_vector = torch.bmm(attention_weights, encoder_outputs)
+        return context_vector
 
 class TranslationEncoder(nn.Module):
     def __init__(self, vocab_size, padding_index):
@@ -26,7 +35,7 @@ class TranslationEncoder(nn.Module):
 
         last_hidden_state = output[torch.arange(output.shape[0]), lengths - 1]
         # last_hidden_state shape [batch_size, hidden_size]
-        return last_hidden_state
+        return output,last_hidden_state
 
 class TranslationDecoder(nn.Module):
     def __init__(self, vocab_size, padding_index):
@@ -38,18 +47,26 @@ class TranslationDecoder(nn.Module):
         self.gru = nn.GRU(input_size=config.EMBEDDING_DIM,
                           hidden_size=config.HIDDEN_SIZE,
                           batch_first=True)
+        self.attention = Attention()
 
-        self.linear = nn.Linear(config.HIDDEN_SIZE, vocab_size)
+        self.linear = nn.Linear(config.HIDDEN_SIZE * 2, vocab_size)
 
-    def forward(self, x, hidden_0):
+    def forward(self, x, hidden_0, encoder_outputs):
         # x shape [batch_size, 1]
         # hidden [1, batch_size, hidden_size]
         embed = self.embedding(x)
         # embed.shape [batch_size, 1, embedding_dim]
         output, hn = self.gru(embed, hidden_0)
-
         # output.shape [batch_size, 1, hidden_size]
-        output = self.linear(output)
+
+        # 应用attention机制 (output, encoder_outputs) --> context_vector
+        context_vector = self.attention(output, encoder_outputs)
+        # context_vector.shape [batch_size, 1, hidden_size]
+
+        # 融合信息 拼接 context_vector 和 output
+        combined = torch.cat([output, context_vector], dim=-1)
+
+        output = self.linear(combined)
         # output.shape [batch_size, 1, vocab_size]
         return output, hn
 

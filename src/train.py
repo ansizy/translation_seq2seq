@@ -22,7 +22,7 @@ def train_one_epoch(model, dataloader, loss_fn, optimizer, device):
 
         # 前向传播
         # 编码阶段
-        context_vector = model.encoder(encoder_inputs)
+        encoder_outputs, context_vector = model.encoder(encoder_inputs)
         # context_vector.shape [batch_size, hidden_size]
 
         # 解码阶段
@@ -34,7 +34,7 @@ def train_one_epoch(model, dataloader, loss_fn, optimizer, device):
 
         for i in range(seq_len):
             decoder_input = decoder_inputs[:, i].unsqueeze(1)   # decoder_input.shape [batch_size, 1]
-            decoder_output, decoder_hidden = model.decoder(decoder_input, decoder_hidden)
+            decoder_output, decoder_hidden = model.decoder(decoder_input, decoder_hidden, encoder_outputs)
             # decoder_output.shape [batch_size, 1, vocab_size]
             decoder_outputs.append(decoder_output)
 

@@ -9,7 +9,7 @@ def predict_batch(inputs, model, en_tokenizer):
     model.eval()
     with torch.no_grad():
         # encode
-        context_vector = model.encoder(inputs)
+        encoder_outputs, context_vector = model.encoder(inputs)
         # context_vector.shape [batch_size, hidden_size]
 
         batch_size = inputs.shape[0]
@@ -31,7 +31,7 @@ def predict_batch(inputs, model, en_tokenizer):
         # 自回归生成
         for i in range(config.MAX_SEQ_LENGTH):
             # 解码
-            decoder_output, decoder_hidden = model.decoder(decoder_input, decoder_hidden)
+            decoder_output, decoder_hidden = model.decoder(decoder_input, decoder_hidden, encoder_outputs)
             # decoder_output.shape [batch_size, 1, vocab_size]
 
             # 保存预测结果
