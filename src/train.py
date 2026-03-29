@@ -21,34 +21,15 @@ def train_one_epoch(model, dataloader, loss_fn, optimizer, device):
         decoder_targets = targets[:, 1:]
 
         # 前向传播
-        # 编码阶段
-        encoder_outputs, context_vector = model.encoder(encoder_inputs)
-        # context_vector.shape [batch_size, hidden_size]
+        src_pad_mask = (encoder_inputs == model.zh_embedding.padding_idx)
 
-        # 解码阶段
-        decoder_hidden = context_vector.unsqueeze(0)  # decoder_hidden_0.shape [1, batch_size, hidden_size]
+        tgt_mask = model.transformer.generate_square_subsequent_mask(sz=decoder_inputs.shape[1]).to(device)
 
-        decoder_outputs = []
+        decoder_outputs = model(encoder_inputs, decoder_inputs, src_pad_mask, tgt_mask)
+        # decoder_outputs.shape [batch_size, seq_len, vocab_size]
 
-        seq_len = decoder_inputs.shape[1]
-
-        for i in range(seq_len):
-            decoder_input = decoder_inputs[:, i].unsqueeze(1)   # decoder_input.shape [batch_size, 1]
-            decoder_output, decoder_hidden = model.decoder(decoder_input, decoder_hidden, encoder_outputs)
-            # decoder_output.shape [batch_size, 1, vocab_size]
-            decoder_outputs.append(decoder_output)
-
-        # loss
-        # decoder_outputs.shape [tgt_seq_len - 1, batch_size, 1, vocab_size] -> [batch_size * (tgt_seq_len - 1), vocab_size]
-        decoder_outputs = torch.cat(decoder_outputs, dim=1)
-        # decoder_outputs.shape [batch_size, tgt_seq_len - 1, vocab_size]
         decoder_outputs = decoder_outputs.reshape(-1, decoder_outputs.shape[-1])
-        # decoder_outputs.shape [batch_size * (tgt_seq_len - 1), vocab_size]
-
-        # decoder_targets.shape [batch_size, tgt_seq_len -1] -> [batch_size * (tgt_seq_len - 1)]
         decoder_targets = decoder_targets.reshape(-1)
-        # decoder_targets.shape [batch_size * (tgt_seq_len - 1)]
-
         loss = loss_fn(decoder_outputs, decoder_targets)
 
         # 反向传播
@@ -58,27 +39,30 @@ def train_one_epoch(model, dataloader, loss_fn, optimizer, device):
 
         total_loss += loss.item()
 
-
-
-
     return total_loss / len(dataloader)
 
 
 def train():
     # 1 设备
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
     # 2 数据
     dataloader = get_dataloader(train=True)
+
     # 3 分词器
     zh_tokenizer = ChineseTokenizer.from_vocab(config.MODELS_DIR / "zh_vocab.txt")
     en_tokenizer = EnglishTokenizer.from_vocab(config.MODELS_DIR / "en_vocab.txt")
+
     # 4 模型
     model = TranslationModel(zh_tokenizer.vocab_size, zh_tokenizer.pad_token_index,
                              en_tokenizer.vocab_size, en_tokenizer.pad_token_index).to(device)
+
     # 5 损失函数
     loss_fn = torch.nn.CrossEntropyLoss(ignore_index=en_tokenizer.pad_token_index)
+
     # 6 优化器
     optimizer = torch.optim.Adam(model.parameters(), lr=config.LEARNING_RATE)
+
     # 7 tensorboard
     writer = SummaryWriter(log_dir=config.LOGS_DIR / time.strftime("%Y-%m-%d_%H-%M-%S"))
 

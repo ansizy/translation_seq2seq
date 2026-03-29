@@ -9,18 +9,17 @@ def predict_batch(inputs, model, en_tokenizer):
     model.eval()
     with torch.no_grad():
         # encode
-        encoder_outputs, context_vector = model.encoder(inputs)
-        # context_vector.shape [batch_size, hidden_size]
+        src_pad_mask = (inputs == model.zh_embedding.padding_idx)
+        memory = model.encode(inputs, src_pad_mask)
+        # memory.shape [batch_size, seq_len, d_model]
 
         batch_size = inputs.shape[0]
         device = inputs.device
 
         # decoder
-        decoder_hidden = context_vector.unsqueeze(0)
-        # decoder_hidden.shape [1, batch_size, hidden_size]
-
+        # 解码器第一步的输入
         decoder_input = torch.full(size=[batch_size, 1], fill_value=en_tokenizer.sos_token_index, device=device)
-        # decoder_input.shape [batch_size, 1]
+        # decoder_input.shape [batch_size, teg_seq_len]
 
         # 预测结果缓存
         generated = []
@@ -31,16 +30,19 @@ def predict_batch(inputs, model, en_tokenizer):
         # 自回归生成
         for i in range(config.MAX_SEQ_LENGTH):
             # 解码
-            decoder_output, decoder_hidden = model.decoder(decoder_input, decoder_hidden, encoder_outputs)
-            # decoder_output.shape [batch_size, 1, vocab_size]
+            tgt_mask = model.transformer.generate_square_subsequent_mask(sz=decoder_input.shape[1]).to(device)
+
+            decoder_output = model.decode(decoder_input, memory, tgt_mask, src_pad_mask)
+            # decoder_output.shape [batch_size, teg_seq_len, en_vocab_size]
 
             # 保存预测结果
-            next_token_index = torch.argmax(decoder_output, dim=-1)
+            next_token_index = torch.argmax(decoder_output[:,-1,:], dim=-1, keepdim=True)
             # next_token_index.shape [batch_size, 1]
             generated.append(next_token_index)
 
             # 更新输入  decoder_input
-            decoder_input = next_token_index
+            decoder_input = torch.cat([decoder_input, next_token_index], dim=-1)
+
 
             # 判断是否应该结束
             is_finished = is_finished | (next_token_index.squeeze(1) == en_tokenizer.eos_token_index)
