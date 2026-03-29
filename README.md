@@ -16,7 +16,9 @@
 """
 ```
 ## 分支
-attention: 增加注意力机制
+1. 初始代码: gru实现
+2. attention: 增加注意力机制
+3. transform: 使用transform模型实现
 ## 整体目录结构
 ```python
 """
